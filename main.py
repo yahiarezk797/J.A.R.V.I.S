@@ -14,6 +14,7 @@ def main():
     if len(sys.argv) < 2:
         print('Usage: uv run main "your question"')
         sys.exit(1)
+
     available_funcs = types.Tool(
         function_declarations=[
             functions.schema.schema_get_files_info,
@@ -32,22 +33,20 @@ def main():
         ]
     verbose = len(sys.argv) > 2 and sys.argv[2] == "--verbose"
     for i in range(20):
-        stop = False
+        stop = True
         try:
             respond = client.models.generate_content(model="gemini-2.0-flash-001", contents=messages, config=types.GenerateContentConfig(tools=[available_funcs] ,system_instruction=instractors.system_prompt),)
             for candidate in respond.candidates:
                 messages.append(candidate.content)
                 for part in candidate.content.parts:
                     if hasattr(part, "function_call") and part.function_call:
-                        stop = True
+                        stop = False
                         function_call_result = call_function(part.function_call, verbose)
                         if not function_call_result.parts[0].function_response.response:
                             raise Exception("couldn't call the function")
-                        print(f"-> {function_call_result.parts[0].function_response.response}")
                         messages.append(function_call_result)
-                if stop:
-                    break
-            if respond.text:
+            
+            if respond.text and stop:
                 if verbose:
                     print("User prompt:", sys.argv[1])
                     print("Final response:")
@@ -57,7 +56,7 @@ def main():
                 else:
                     print("Final response:")
                     print(respond.text)
-                
+                break   
         except Exception as e:
             print(f"Error: {e}")
             break
@@ -75,8 +74,7 @@ def call_function(function_call_part, verbose=False):
     }
     if verbose == True:
         print(f"Calling function: {function_call_part.name}({function_call_part.args})")
-    else:
-        print(f" - Calling function: {function_call_part.name}")
+    
     if function_call_part.name not in str_to_func:
         return types.Content(
             role="tool",
